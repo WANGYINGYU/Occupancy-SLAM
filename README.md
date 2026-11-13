@@ -7,35 +7,20 @@ C++ implementation of:
 
 Authors: Yingyu Wang, Liang Zhao, Shoudong Huang.
 
-**For the original version without ROS, use the [C_plus_plus branch](https://github.com/WANGYINGYU/Occupancy-SLAM/tree/C_plus_plus) and its installation instructions.** The instructions below are for the ROS2 `main` branch.
+**For the original version without ROS, use the [C_plus_plus branch](https://github.com/WANGYINGYU/Occupancy-SLAM/tree/C_plus_plus) and its installation instructions.**
 
 ## Overview
 
-Occupancy-SLAM jointly optimizes:
-
-- robot poses
-- occupancy values on map grid vertices
-
-Unlike pipelines that optimize poses first and then build maps, this method solves pose and occupancy together in one optimization framework.
-
-This branch integrates the C++ 2D and 3D backends with ROS2. It accepts original 2D TXT data, ROS1/ROS2 bags containing LaserScan or PointCloud2 messages, and 3D PCD scans with poses. Results include the initial map, the directly optimized occupancy field, and a map rebuilt using the optimized poses, with RViz2 visualization.
-
-[Installation](#installation) · [First example](#first-example) · [Your own data](#your-own-data) · [Configuration](#configuration) · [Outputs and visualization](#outputs-and-visualization) · [Evaluation](#evaluation) · [Citation](#citation)
+Occupancy-SLAM jointly optimizes robot poses and occupancy values on map grid vertices.
+This ROS2 branch supports 2D TXT scans, ROS1/ROS2 LaserScan and PointCloud2 bags,
+and 3D PCD scans with poses. It exports initial, directly optimized and
+pose-reintegrated maps for RViz2 visualization.
 
 ## Installation
 
-Choose **one** installation method. Docker is the recommended starting point; native installation is useful when developing the C++ or ROS2 code.
-
-| | [Docker](#option-a-docker) | [Native](#option-b-native) |
-| --- | --- | --- |
-| Host environment | Linux with Git, Python >= 3.10, and Docker Engine; tested on Ubuntu 24.04 x86_64. | Ubuntu 24.04 with Git, ROS2 Jazzy, and system Python 3.12. |
-| Dependencies | Installed inside the image by the Dockerfile. | Installed on the host using the commands below. |
-| Build command | `./tools/docker.sh build` | `./tools/build.sh` and `bash tools/build_rviz.sh` |
-| Runtime entry point | `./tools/docker.sh` | `./tools/occupancy-slam` |
-
 ### Get the source
 
-Use a Bash terminal. Clone the repository into any directory you own, then run the remaining commands from its root:
+Clone the repository, then run the remaining commands from its root:
 
 ```bash
 git clone --branch main https://github.com/WANGYINGYU/Occupancy-SLAM.git
@@ -43,9 +28,11 @@ cd Occupancy-SLAM
 export OCCUPANCY_WORKSPACE="$HOME/occupancy-slam-workspace"
 ```
 
-`OCCUPANCY_WORKSPACE` is the output directory, separate from the source checkout. It is created automatically; choose another writable absolute path if needed. It defaults to `~/occupancy-slam-workspace`. Results and logs are stored in `runs/`, and reusable display maps in `cache/`. No machine-specific paths or dedicated disk are required.
+`OCCUPANCY_WORKSPACE` stores results and logs under `runs/` and reusable display maps under `cache/`.
 
 ### Option A: Docker
+
+Host requirements: Linux, Git, Python >= 3.10 and Docker Engine.
 
 Install [Docker Engine](https://docs.docker.com/engine/install/ubuntu/) and enable access for your current user using Docker's [Linux post-installation instructions](https://docs.docker.com/engine/install/linux-postinstall/). Then verify access and build:
 
@@ -54,15 +41,13 @@ docker info
 ./tools/docker.sh build
 ```
 
-This creates `occupancy-slam:jazzy` with ROS2 Jazzy, `slam_toolbox`, both C++ backends, the RViz2 grayscale Map extension, and the Python runtime/evaluation dependencies. You do not need to install ROS2, PCL, libigl, or Python packages on the host for this route.
-
-Continue to the [Docker example](#docker). Container options and GUI setup are described in the [Docker guide](docs/DOCKER.md).
+This creates `occupancy-slam:jazzy` with ROS2 Jazzy, `slam_toolbox`, both C++ backends, the RViz2 grayscale Map extension, and the Python runtime/evaluation dependencies.
 
 ### Option B: Native
 
 #### 1. Install ROS2 and system dependencies
 
-On **Ubuntu 24.04**, complete the [ROS2 Jazzy deb installation](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html), including the `ros-jazzy-ros-base` or desktop package. This configures the ROS package repository needed by the following commands.
+Install [ROS2 Jazzy](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html) on Ubuntu 24.04, then install the dependencies:
 
 ```bash
 sudo apt-get update
@@ -71,8 +56,6 @@ sudo apt-get install -y \
   python3-venv python3-pip python3-numpy python3-scipy python3-yaml python3-pil \
   ros-jazzy-slam-toolbox ros-jazzy-rviz2 ros-jazzy-rmw-fastrtps-cpp
 ```
-
-The C++ backends require a C++17 compiler, CMake >= 3.16, Eigen >= 3.4, OpenMP, and libigl headers. PCL supplies 3D point-cloud I/O. ROS2 supplies the bag frontend and visualization interfaces.
 
 #### 2. Install libigl and Python dependencies
 
@@ -85,14 +68,7 @@ source .venv/bin/activate
 python3 -m pip install -r requirements.txt
 ```
 
-libigl is used as a header dependency; it does not need a separate build. The virtual environment must use Ubuntu's Python 3.12. `--system-site-packages` allows it to use the ROS2 Python modules installed by apt.
-
-| Python requirements | When to install |
-| --- | --- |
-| [requirements.txt](requirements.txt) | Required for normal TXT, bag, PCD, map export, and visualization workflows. |
-| [requirements-evaluation.txt](requirements-evaluation.txt) | Optional MATLAB-data conversion and evaluation; includes the runtime requirements and adds h5py and Matplotlib. |
-
-Only for evaluation, also run `python3 -m pip install -r requirements-evaluation.txt`. ROS2 Python modules are supplied by apt, not pip. No MATLAB installation is required for the conversion tools.
+The virtual environment uses the apt-installed ROS2 modules through `--system-site-packages`.
 
 #### 3. Compile the backends and RViz2 extension
 
@@ -104,22 +80,9 @@ source /opt/ros/jazzy/setup.bash
 bash tools/build_rviz.sh
 ```
 
-The executables are `build/occupancy_slam_2d` and `build/occupancy_slam_3d`. The grayscale Map extension is installed under `build/rviz_install/` and loaded automatically by the viewer. These scripts use CMake directly; a separate colcon workspace is not required.
+The executables are `build/occupancy_slam_2d` and `build/occupancy_slam_3d`. The grayscale Map extension is installed under `build/rviz_install/` and loaded automatically by the viewer.
 
-<details>
-<summary>Optional build settings</summary>
-
-Pass CMake options to `tools/build.sh`:
-
-| Option | Purpose |
-| --- | --- |
-| `-DBUILD_3D=OFF` | Build only the 2D backend; `libpcl-dev` can be omitted from the dependency installation. |
-| `-DLIBIGL_INCLUDE_DIR=/absolute/libigl/include` | Use an existing libigl checkout instead of cloning into `third_party/`. |
-| `-DBUILD_TESTING=ON` | Build optional regression tests; disabled by default. See [validation](docs/VALIDATION.md). |
-
-After C++ edits, rerun the corresponding build script. Parameter-file edits do not require recompilation.
-
-</details>
+Use `-DBUILD_3D=OFF` for a 2D-only build. Parameter changes apply on the next run.
 
 #### 4. Activate the environment in a new terminal
 
@@ -131,11 +94,9 @@ source /opt/ros/jazzy/setup.bash
 export OCCUPANCY_WORKSPACE="$HOME/occupancy-slam-workspace"
 ```
 
-If you chose a custom workspace, use that same path in each terminal. Continue to the [native example](#native).
-
 ## First example
 
-The Intel Lab example checks installation using 20 scans and up to five optimization iterations. Run **only the block for your installation method**. The downloader retrieves the original versioned data from the [standalone release](https://github.com/WANGYINGYU/Occupancy-SLAM/tree/C_plus_plus/Data); datasets are not bundled with `main`.
+Download and run the Intel Lab example:
 
 ### Docker
 
@@ -174,15 +135,13 @@ python3 tools/run.py --name intel_demo -- \
   --result "$OCCUPANCY_WORKSPACE/runs/intel_demo/pipeline"
 ```
 
-Both routes save results to `$OCCUPANCY_WORKSPACE/runs/intel_demo/pipeline/`. In RViz2, switch the Map display's **Topic** between `/occupancy_slam/initial/map_display` and `/occupancy_slam/reintegrated/map_display` to compare the map before and after pose optimization. `/occupancy_slam/optimized/map_display` shows the directly optimized field.
-
-Each named run must be new. To repeat the example, use another run name and update the result path; the downloaded data can be reused. Omit `--max-scans` to process the complete dataset and choose an appropriate iteration budget. This short example verifies execution, not reproduction of the paper benchmarks.
-
-On a machine without a desktop, skip the viewer; optimization and map export still work. Add `--no-rviz` to a view command to publish ROS2 topics without opening a GUI. In Docker, also omit `--gui` for this mode.
+Results are saved to `$OCCUPANCY_WORKSPACE/runs/intel_demo/pipeline/`.
+Use a new `--run-name` when repeating a run.
 
 ## Your own data
 
-The following examples use Docker. For native execution, replace `./tools/docker.sh` with `./tools/occupancy-slam`; all input options below are identical. Replace `/absolute/...` with your actual input path. These commands choose a new run name automatically and print its output location.
+For native execution, replace `./tools/docker.sh` with `./tools/occupancy-slam`.
+Each command prints its output directory.
 
 ### 2D TXT scans and poses
 
@@ -191,7 +150,7 @@ The following examples use Docker. For native execution, replace `./tools/docker
   --backend-config config/backend/museum_b0.txt --display-resolution 0.05
 ```
 
-Use `config/backend/intel.txt` for Intel data. For another sensor, copy a backend profile and set its beam count, angle limits, range limits, and optimizer parameters. The Museum example can also be downloaded by selecting `--example Museum_b0` in the downloader command above.
+Use `config/backend/intel.txt` for Intel data. For another sensor, copy a backend profile and set its beam count, angle limits, range limits, and optimizer parameters.
 
 | File | Required content |
 | --- | --- |
@@ -213,9 +172,9 @@ Inspect the available topics before selecting a profile:
   --odom-source odom --odom-topic /robot/wheel/odom
 ```
 
-For PointCloud2, use `config/inputs/rosbag_pointcloud.yaml`, set `scan_topic` to the cloud topic, and configure the projection frame, height interval, and angular bins. Supply a directory for a ROS2 bag. ROS1 and `ros1_bridge` are not required.
+For PointCloud2, use `config/inputs/rosbag_pointcloud.yaml`, set `scan_topic` to the cloud topic, and configure the projection frame, height interval, and angular bins. Supply a directory for a ROS2 bag.
 
-Scan, odometry, and TF topic names are configurable in the input YAML. Use `--odom-source scan-match` when external odometry/TF is unavailable. `slam_toolbox` supplies the trajectory used to initialize the 2D C++ backend; it is collected during processing and is not replaced by a final loop-closed graph trajectory. See [bag processing](docs/PIPELINES.md#bag-adapter-and-frontend).
+Scan, odometry, and TF topic names are configurable in the input YAML. Use `--odom-source scan-match` when external odometry/TF is unavailable. `slam_toolbox` supplies the trajectory used to initialize the 2D C++ backend. See [bag processing](docs/PIPELINES.md#bag-adapter-and-frontend).
 
 ### 3D PCD scans and poses
 
@@ -247,7 +206,7 @@ TUM pose rows are `timestamp x y z qx qy qz qw`; poses transform sensor coordina
 
 CLI options override YAML values. CLI input paths are relative to the calling directory; paths written inside YAML are relative to that YAML file. When moving a profile, update its relative references. In Docker, input paths supplied on the CLI are mounted automatically; directories referenced only inside custom YAML/manifests may need `--mount-input /absolute/directory` **before** the subcommand.
 
-Configuration edits take effect on the next run and do not require rebuilding. See the [configuration reference](config/README.md) for all conventions, including the frozen-N approximation and single-/multi-resolution settings.
+See the [configuration reference](config/README.md) for input conventions and backend settings.
 
 ## Outputs and visualization
 
@@ -279,13 +238,7 @@ RViz2 uses standard ROS2 topics in a common coordinate frame. Select `initial`, 
 | `points` | 3D `sensor_msgs/msg/PointCloud2`, colored by height. |
 | `trajectory` | `nav_msgs/msg/Path`. |
 
-The 3D point clouds for `optimized` and `reintegrated` use the same final poses and coincide; their occupancy fields can be inspected separately with `--show-occupancy`. See the [RViz guide](docs/RVIZ.md).
-
-## Evaluation
-
-Evaluation and regression tests are optional and are separate from installation and normal execution. Default builds and the default Docker image omit test binaries; the default image also omits `tests/`.
-
-The [validation guide](docs/VALIDATION.md) describes how to enable tests and how to convert MATLAB-format simulations, run optimization, and evaluate trajectories/maps against independent ground truth. The simulation workflow preserves the stored observations and initializations, uses one shared initial-pose SE(2) alignment for the primary trajectory comparison, excludes the fixed first pose, and reports the final accepted state. Raw simulation data and external MATLAB functions must be supplied separately. Passing functional tests does not establish reproduction of all paper benchmarks.
+Use `--show-occupancy` to display the 3D occupancy fields. See the [RViz guide](docs/RVIZ.md).
 
 ## Further documentation
 
@@ -298,7 +251,7 @@ The [validation guide](docs/VALIDATION.md) describes how to enable tests and how
 | [RViz2](docs/RVIZ.md) | Topic selection, display resolution, and visualization settings. |
 | [Validation](docs/VALIDATION.md) | Optional tests and quantitative simulation evaluation. |
 
-The core source is in `src/`, public interfaces in `include/occupancy/`, batch entry points in `cpp/`, runtime tools in `tools/`, and the RViz2 extension in `ros2/`. The original interactive C++ application and [preliminary MATLAB 3D optimizer](https://github.com/WANGYINGYU/Occupancy-SLAM/tree/C_plus_plus/3D_Preliminary) remain on `C_plus_plus`; their supported options differ from this branch.
+The [preliminary MATLAB 3D optimizer](https://github.com/WANGYINGYU/Occupancy-SLAM/tree/C_plus_plus/3D_Preliminary) is available on `C_plus_plus`.
 
 ## Showcase Video
 
